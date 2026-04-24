@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Black Hole Simulator</title>
+    <style>
+        :root {
+            --bg-color: #030303;
+            --panel-bg: rgba(10, 10, 15, 0.7);
+            --primary: #4facfe;
+            --accent: #f7b733;
+            --text-main: #eee;
+            --text-muted: #888;
+        }
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+            transition: background-color 0.5s, filter 0.5s;
+        }
+        
+        body.light-mode {
+            --bg-color: #e0e5ec;
+            --panel-bg: rgba(255, 255, 255, 0.8);
+            --primary: #0052cc;
+            --accent: #ff6b6b;
+            --text-main: #222;
+            --text-muted: #666;
+            filter: invert(1) hue-rotate(180deg);
+        }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            justify-content: flex-start;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .panel {
+            pointer-events: auto;
+            background: var(--panel-bg);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            width: 360px;
+            display: flex;
+            flex-direction: column;
+            max-height: calc(100vh - 40px);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255,255,255,0.1);
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 10px 10px 0 10px;
+        }
+        .tab {
+            flex: 1;
+            padding: 10px 5px;
+            text-align: center;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 2px solid transparent;
+            transition: 0.2s;
+        }
+        .tab:hover { color: var(--text-main); }
+        .tab.active {
+            color: var(--primary);
+            border-bottom: 2px solid var(--primary);
+        }
+
+        /* Tab Content */
+        .tab-content {
+            display: none;
+            padding: 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+        .tab-content.active {
+            display: block;
+        }
+
+        h2 {
+            margin-top: 0;
+            font-size: 0.9rem;
+            color: var(--text-main);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 8px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .control-group { margin-bottom: 18px; }
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            margin-bottom: 6px;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+        .control-group label span.val {
+            color: var(--primary);
+            font-family: monospace;
+        }
+        
+        input[type=range] {
+            width: 100%;
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 10px rgba(79, 172, 254, 0.6);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 2px;
+        }
+
+        .toggle-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            background: rgba(0,0,0,0.3);
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .toggle-group input { margin-right: 12px; accent-color: var(--primary); cursor: pointer;}
+        .toggle-group label { cursor: pointer; font-size: 0.8rem; flex-grow: 1; }
+
+        select, button {
+            width: 100%;
+            padding: 10px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: var(--text-main);
+            border-radius: 6px;
+            margin-bottom: 10px;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            outline: none;
+        }
+        select option { background: #111; }
+        button:hover { background: rgba(255,255,255,0.2); }
+        button.primary { background: rgba(79, 172, 254, 0.3); border-color: var(--primary); }
+
+        .readout {
+            font-family: monospace;
+            background: rgba(0, 0, 0, 0.4);
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            font-size: 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            border: 1px solid rgba(255,255,255,0.03);
+        }
+        .readout span.label { color: var(--text-muted); }
+        .readout span.value { color: var(--accent); }
+
+        /* HUD Overlays */
+        #tooltip {
+            position: absolute;
+            background: rgba(0,0,0,0.8);
+            border: 1px solid var(--primary);
+            color: #fff;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-family: monospace;
+            pointer-events: none;
+            display: none;
+            z-index: 100;
+            box-shadow: 0 0 15px rgba(79, 172, 254, 0.3);
+            white-space: pre-wrap;
+        }
+
+        .formula-overlay {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            font-family: monospace;
+            font-size: 0.8rem;
+            color: #fff;
+            pointer-events: none;
+        }
+        .formula-overlay .math { color: var(--accent); font-size: 0.9rem;}
+
+        /* Audio Request Overlay */
+        #audio-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            pointer-events: auto;
+        }
+        #audio-overlay h1 { font-weight: 300; letter-spacing: 4px; }
+        #audio-overlay button { width: auto; padding: 12px 30px; font-size: 1rem; border-radius: 30px; }
+
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <div id="audio-overlay">
+        <h1>INTERACTIVE BLACK HOLE</h1>
+        <p style="color: #aaa; margin-bottom: 30px;">This simulation contains audio.</p>
+        <button class="primary" id="btn-start">ENTER SIMULATION</button>
+    </div>
+
+    <canvas id="sim-canvas"></canvas>
+
+    <div id="tooltip"></div>
+
+    <div id="ui-layer">
+        <div class="panel">
+            <div class="tabs">
+                <div class="tab active" data-tab="physics">Physics</div>
+                <div class="tab" data-tab="visuals">Visuals</div>
+                <div class="tab" data-tab="interact">Interact</div>
+                <div class="tab" data-tab="data">Data</div>
+            </div>
+
+            <!-- PHYSICS TAB -->
+            <div class="tab-content active" id="tab-physics">
+                <h2>Preset Configurations</h2>
+                <select id="preset-select">
+                    <option value="stellar">Stellar Mass (10 M☉)</option>
+                    <option value="supermassive">Supermassive (M87*)</option>
+                    <option value="gargantua" selected>Gargantua (High Spin)</option>
+                    <option value="binary">Binary System Merger</option>
+                </select>
+
+                <div class="control-group">
+                    <label>Mass (M☉) <span class="val" id="val-mass">10</span></label>
+                    <input type="range" id="mass" min="1" max="100" step="0.1" value="10">
+                </div>
+                
+                <div class="control-group">
+                    <label>Spin / Kerr Parameter (a) <span class="val" id="val-spin">0.99</span></label>
+                    <input type="range" id="spin" min="0" max="0.99" step="0.01" value="0.99">
+                </div>
+
+                <div class="control-group">
+                    <label>Accretion Rate <span class="val" id="val-accretion">50%</span></label>
+                    <input type="range" id="accretion" min="0" max="100" step="1" value="50">
+                </div>
+
+                <div class="control-group">
+                    <label>Time Warp <span class="val" id="val-time">1x</span></label>
+                    <input type="range" id="time-warp" min="0.1" max="5" step="0.1" value="1">
+                </div>
+            </div>
+
+            <!-- VISUALS TAB -->
+            <div class="tab-content" id="tab-visuals">
+                <h2>Environment Settings</h2>
+                <select id="bg-select">
+                    <option value="stars">Starfield</option>
+                    <option value="nebula" selected>Nebula Gas Cloud</option>
+                </select>
+
+                <div class="control-group">
+                    <label>Camera Tilt (Edge vs Face) <span class="val" id="val-tilt">80°</span></label>
+                    <input type="range" id="tilt" min="0" max="90" step="1" value="80">
+                </div>
+
+                <div class="control-group">
+                    <label>Bloom Intensity <span class="val" id="val-bloom">High</span></label>
+                    <input type="range" id="bloom" min="0" max="100" step="1" value="80">
+                </div>
+
+                <h2>Overlays</h2>
+                <div class="toggle-group"><input type="checkbox" id="t-lensing" checked><label>Gravitational Lensing (Halo)</label></div>
+                <div class="toggle-group"><input type="checkbox" id="t-jets" checked><label>Relativistic Jets</label></div>
+                <div class="toggle-group"><input type="checkbox" id="t-hawking" checked><label>Hawking Radiation</label></div>
+                <div class="toggle-group"><input type="checkbox" id="t-isco" checked><label>Show ISCO Ring</label></div>
+                <div class="toggle-group"><input type="checkbox" id="t-photon"><label>Show Photon Sphere</label></div>
+                <div class="toggle-group"><input type="checkbox" id="t-ergosphere"><label>Show Ergosphere</label></div>
+                <div class="toggle-group"><input type="checkbox" id="t-fields"><label>Magnetic Field Lines</label></div>
+            </div>
+
+            <!-- INTERACT TAB -->
+            <div class="tab-content" id="tab-interact">
+                <h2>Mouse Action</h2>
+                <select id="mouse-action">
+                    <option value="probe">Launch Probe (Drag to aim)</option>
+                    <option value="drag">Reposition Black Hole</option>
+                    <option value="star">Drop Tidal Star (TDE)</option>
+                </select>
+
+                <div id="probe-options">
+                    <h2>Probe Type</h2>
+                    <select id="probe-type">
+                        <option value="massive">Massive Particle (Spirals)</option>
+                        <option value="photon">Photon (Light ray)</option>
+                    </select>
+                </div>
+
+                <p style="font-size:0.8rem; color:var(--text-muted); margin-top:20px; line-height: 1.5;">
+                    * <b>Scroll Wheel</b>: Zoom in/out.<br>
+                    * <b>Drag</b>: Depends on action setting.<br>
+                    * Hover over space to see local escape velocity and tidal forces.
+                </p>
+
+                <button id="btn-screenshot" style="margin-top:20px;">Capture Screenshot</button>
+            </div>
+
+            <!-- DATA TAB -->
+            <div class="tab-content" id="tab-data">
+                <h2>Live Telemetry</h2>
+                <div class="readout"><span class="label">Schwarzschild Radius (Rs)</span><span class="value" id="out-rs">0 km</span></div>
+                <div class="readout"><span class="label">Photon Sphere</span><span class="value" id="out-ps">0 km</span></div>
+                <div class="readout"><span class="label">ISCO Radius</span><span class="value" id="out-isco">0 km</span></div>
+                <div class="readout"><span class="label">Ergosphere Max</span><span class="value" id="out-ergo">0 km</span></div>
+                <div class="readout"><span class="label">Hawking Temp</span><span class="value" id="out-temp">0 K</span></div>
+                <div class="readout"><span class="label">Surface Gravity</span><span class="value" id="out-grav">0 m/s²</span></div>
+                <div class="readout"><span class="label">Penrose Efficiency</span><span class="value" id="out-eff">0%</span></div>
+
+                <h2 style="margin-top:20px;">Penrose Diagram</h2>
+                <div style="background:rgba(0,0,0,0.5); height:120px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); position:relative; overflow:hidden;">
+                    <svg viewBox="0 0 200 120" style="width:100%; height:100%;">
+                        <!-- Minimal Penrose -->
+                        <polygon points="100,5 190,60 100,115 10,60" fill="none" stroke="rgba(255,255,255,0.3)"/>
+                        <line x1="10" y1="60" x2="190" y2="60" stroke="rgba(255,255,255,0.1)" stroke-dasharray="2,2"/>
+                        <polyline points="20,10 180,10" stroke="#fc4a1a" stroke-width="2" stroke-dasharray="4,4" fill="none"/>
+                        <line x1="100" y1="60" x2="190" y2="10" stroke="var(--primary)" stroke-width="2"/>
+                        <text x="100" y="8" fill="#fc4a1a" font-size="8" font-family="monospace" text-anchor="middle">Singularity</text>
+                        <text x="160" y="40" fill="var(--primary)" font-size="6" font-family="monospace" text-anchor="middle" transform="rotate(-30 160 40)">Horizon</text>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="formula-overlay">
+        <div><span class="math">R_s = 2GM / c^2</span></div>
+        <div>Current <span class="math" id="form-rs">30.0</span> km</div>
+    </div>
+
+    <script>
+        // --- UI & Tabs Logic ---
+        document.querySelectorAll('.tab').forEach(t => {
+            t.addEventListener('click', () => {
+                document.querySelectorAll('.tab, .tab-content').forEach(el => el.classList.remove('active'));
+                t.classList.add('active');
+                document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+            });
+        });
+
+        // --- Core Audio System (Web Audio API) ---
+        let audioCtx, rumbleOsc, rumbleGain;
+        document.getElementById('btn-start').addEventListener('click', () => {
+            document.getElementById('audio-overlay').style.display = 'none';
+            initAudio();
+            updatePhysics();
+            animate();
+        });
+
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            rumbleOsc = audioCtx.createOscillator();
+            rumbleOsc.type = 'sine';
+            rumbleOsc.frequency.value = 40;
+            
+            rumbleGain = audioCtx.createGain();
+            rumbleGain.gain.value = 0;
+            
+            rumbleOsc.connect(rumbleGain);
+            rumbleGain.connect(audioCtx.destination);
+            rumbleOsc.start();
+        }
+
+        function playBlip() {
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.5);
+            
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        // --- Canvas Setup ---
+        const canvas = document.getElementById('sim-canvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        let W, H, cX, cY;
+
+        function resize() {
+            W = window.innerWidth;
+            H = window.innerHeight;
+            canvas.width = W;
+            canvas.height = H;
+            cX = W / 2;
+            cY = H / 2;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- Physics Constants & State ---
+        const G = 6.67430e-11;
+        const c = 299792458;
+        const M_sun = 1.989e30;
+        let zoom = 3; // pixels per km approx
+
+        const state = {
+            mass: 10,
+            spin: 0.99,
+            accretion: 0.5,
+            timeWarp: 1,
+            tilt: 80, // degrees
+            bloom: 80,
+            bgMode: 'nebula',
+            action: 'probe',
+            probeType: 'massive',
+            // Physics calculated
+            Rs: 0,
+            Rs_px: 0,
+            ISCO: 0,
+            ergoOuter: 0,
+            // Camera
+            x: 0, y: 0 // offset
+        };
+
+        // DOM elements binding
+        const bindRange = (id, stateKey, suffix="", transform=x=>x) => {
+            const el = document.getElementById(id);
+            const valEl = document.getElementById(`val-${id}`);
+            el.addEventListener('input', () => {
+                state[stateKey] = parseFloat(el.value);
+                if(valEl) valEl.innerText = transform(el.value) + suffix;
+                updatePhysics();
+            });
+        };
+
+        bindRange('mass', 'mass', ' M☉');
+        bindRange('spin', 'spin');
+        bindRange('accretion', 'accretion', '%', x => Math.round(x));
+        bindRange('time-warp', 'timeWarp', 'x');
+        bindRange('tilt', 'tilt', '°');
+        bindRange('bloom', 'bloom', '%');
+
+        // Presets
+        document.getElementById('preset-select').addEventListener('change', (e) => {
+            const val = e.target.value;
+            if(val === 'stellar') { state.mass = 10; state.spin = 0.5; state.accretion=40; zoom = 4; }
+            if(val === 'supermassive') { state.mass = 100; state.spin = 0.9; state.accretion=80; zoom = 0.5; }
+            if(val === 'gargantua') { state.mass = 20; state.spin = 0.99; state.accretion=60; state.tilt=85; zoom=3; }
+            
+            // update UI to match
+            document.getElementById('mass').value = state.mass; document.getElementById('val-mass').innerText = state.mass + ' M☉';
+            document.getElementById('spin').value = state.spin; document.getElementById('val-spin').innerText = state.spin;
+            document.getElementById('tilt').value = state.tilt; document.getElementById('val-tilt').innerText = state.tilt + '°';
+            updatePhysics();
+        });
+
+        function updatePhysics() {
+            // R_s = 2GM/c^2
+            const massKg = state.mass * M_sun;
+            state.Rs = (2 * G * massKg) / (c * c) / 1000; // km
+            state.Rs_px = state.Rs * zoom;
+
+            // ISCO calculation (simplified Kerr approximation for equatorial prograde)
+            // Z1, Z2 complex formulas, simplified here mapping spin 0->6Rs, 1->1Rs
+            // Prograde ISCO:
+            const r_isco = state.Rs/2 * (3 + Math.sqrt(3*3 - Math.pow(state.spin*2,2))); // Approximation
+            state.ISCO = state.Rs * (3 - 2*state.spin); // simplified visual map
+
+            // Ergosphere outer limit in equatorial plane is 2GM/c^2 = Rs (static)
+            // Wait, Ergosphere is R_s at poles, and 2 * R_s (static) at equator. 
+            state.ergoOuter = state.Rs; // R_s is actually 2GM/c^2. The event horizon shrinks with spin.
+            // Let's use standard visual bounds: R_horizon = Rs/2 * (1 + sqrt(1 - a^2))
+            const r_horizon = (state.Rs/2) * (1 + Math.sqrt(1 - state.spin*state.spin));
+            state.Rs_px = r_horizon * zoom; // update visual radius to actual horizon
+            
+            // Audio update
+            if(audioCtx && rumbleGain) {
+                // Rumble volume based on accretion and zoom
+                const vol = Math.min(0.5, (state.accretion/100) * (zoom/5));
+                rumbleGain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.5);
+            }
+
+            updateTelemetry();
+        }
+
+        function updateTelemetry() {
+            document.getElementById('out-rs').innerText = state.Rs.toFixed(1) + ' km';
+            document.getElementById('out-isco').innerText = state.ISCO.toFixed(1) + ' km';
+            document.getElementById('out-ps').innerText = (state.Rs * 1.5).toFixed(1) + ' km';
+            document.getElementById('out-ergo').innerText = state.Rs.toFixed(1) + ' km';
+            document.getElementById('form-rs').innerText = state.Rs.toFixed(1);
+            
+            // Penrose efficiency: e = 1 - sqrt(1/2 * (1 + sqrt(1 - a^2)))
+            const eff = 1 - Math.sqrt(0.5 * (1 + Math.sqrt(1 - state.spin*state.spin)));
+            document.getElementById('out-eff').innerText = (eff * 100).toFixed(1) + '%';
+        }
+
+        // --- Camera & Projection ---
+        function project(x, y, z) {
+            const t = state.tilt * (Math.PI/180);
+            const cosT = Math.cos(t);
+            const sinT = Math.sin(t);
+            const y_rot = y * cosT - z * sinT;
+            const z_rot = y * sinT + z * cosT;
+            return { px: cX + state.x + x, py: cY + state.y + y_rot, pz: z_rot };
+        }
+
+        // --- Particle Systems ---
+        const background = [];
+        for(let i=0; i<500; i++) {
+            background.push({
+                x: (Math.random()-0.5)*W*3, 
+                y: (Math.random()-0.5)*H*3, 
+                size: Math.random()*2,
+                color: `hsla(${200+Math.random()*60}, 80%, 70%, ${Math.random()})`
+            });
+        }
+
+        const diskParticles = [];
+        const MAX_DISK = 3000;
+        function resetDiskParticle(p) {
+            const minR = state.ISCO * zoom * 0.9;
+            const maxR = state.Rs_px * 10;
+            p.angle = Math.random() * Math.PI * 2;
+            p.r = minR + Math.random() * (maxR - minR) * Math.random();
+            p.y = (Math.random() - 0.5) * (p.r * 0.03); // very thin disk
+            
+            // Keplerian velocity + frame dragging
+            p.speed = Math.sqrt(state.Rs_px / p.r) * 0.02;
+            if(p.r < state.Rs_px * 3) p.speed += state.spin * 0.02; // frame drag boost
+            
+            p.life = Math.random();
+            p.flare = Math.random() > 0.95 ? 1 : 0; // Turbulence hot spots
+            return p;
+        }
+        for(let i=0; i<MAX_DISK; i++) diskParticles.push(resetDiskParticle({}));
+
+        const hawking = [];
+        
+        let probes = [];
+
+        // --- Input Handling ---
+        let isDragging = false, dragStart = {x:0, y:0};
+        let isAiming = false, aimStart = {x:0, y:0}, aimCurrent = {x:0, y:0};
+
+        canvas.addEventListener('mousedown', e => {
+            const action = document.getElementById('mouse-action').value;
+            if(action === 'drag') {
+                isDragging = true;
+                dragStart = { x: e.clientX - state.x, y: e.clientY - state.y };
+            } else if (action === 'probe') {
+                isAiming = true;
+                aimStart = { x: e.clientX, y: e.clientY };
+                aimCurrent = { x: e.clientX, y: e.clientY };
+            }
+        });
+        
+        canvas.addEventListener('mousemove', e => {
+            if(isDragging) {
+                state.x = e.clientX - dragStart.x;
+                state.y = e.clientY - dragStart.y;
+            }
+            if(isAiming) {
+                aimCurrent = { x: e.clientX, y: e.clientY };
+            }
+
+            // Tooltip logic
+            const dx = e.clientX - (cX + state.x);
+            const dy = e.clientY - (cY + state.y);
+            const dist = Math.sqrt(dx*dx + dy*dy) / zoom;
+            
+            const tooltip = document.getElementById('tooltip');
+            if(dist > state.Rs && dist < state.Rs * 20) {
+                const escV = c * Math.sqrt(state.Rs / dist);
+                const tide = (2 * G * state.mass * M_sun) / Math.pow((dist*1000), 3);
+                tooltip.style.display = 'block';
+                tooltip.style.left = e.clientX + 15 + 'px';
+                tooltip.style.top = e.clientY + 15 + 'px';
+                tooltip.innerText = `Distance: ${dist.toFixed(1)} km\nV_esc: ${(escV/c).toFixed(3)}c\nTidal Force: ${tide.toExponential(2)} N/kg`;
+            } else {
+                tooltip.style.display = 'none';
+            }
+        });
+
+        canvas.addEventListener('mouseup', e => {
+            if(isAiming) {
+                isAiming = false;
+                // Launch probe
+                const dx = e.clientX - aimStart.x;
+                const dy = e.clientY - aimStart.y;
+                
+                // Unproject roughly to simulation space
+                const rx = aimStart.x - (cX + state.x);
+                const ry = aimStart.y - (cY + state.y);
+                const type = document.getElementById('probe-type').value;
+
+                probes.push({
+                    x: rx, y: ry,
+                    vx: dx * 0.05, vy: dy * 0.05,
+                    history: [],
+                    type: type,
+                    active: true
+                });
+            }
+            isDragging = false;
+        });
+
+        canvas.addEventListener('wheel', e => {
+            zoom *= e.deltaY > 0 ? 0.9 : 1.1;
+            if(zoom < 0.1) zoom = 0.1;
+            if(zoom > 20) zoom = 20;
+            updatePhysics();
+        });
+
+        // Screenshot
+        document.getElementById('btn-screenshot').addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = 'blackhole_sim.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        });
+
+        // --- Render Functions ---
+
+        function drawBackground() {
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = document.getElementById('bg-select').value === 'nebula' 
+                ? 'rgba(5, 10, 20, 0.4)' : 'rgba(2, 2, 3, 0.8)';
+            ctx.fillRect(0, 0, W, H);
+
+            if(document.getElementById('bg-select').value === 'nebula') {
+                // Draw some nebula blobs
+                ctx.globalCompositeOperation = 'screen';
+                const grd = ctx.createRadialGradient(cX, cY, 100, cX, cY, W);
+                grd.addColorStop(0, 'rgba(30, 10, 50, 0.1)');
+                grd.addColorStop(0.5, 'rgba(10, 30, 60, 0.05)');
+                grd.addColorStop(1, 'transparent');
+                ctx.fillStyle = grd;
+                ctx.fillRect(0,0,W,H);
+            }
+            
+            // Draw stars with gravitational lensing
+            ctx.globalCompositeOperation = 'screen';
+            const doLensing = document.getElementById('t-lensing').checked;
+            
+            for(let s of background) {
+                let sx = s.x - state.x;
+                let sy = s.y - state.y;
+                
+                if(doLensing) {
+                    const r2 = sx*sx + sy*sy;
+                    const r = Math.sqrt(r2);
+                    if(r > state.Rs_px * 0.2) {
+                        // Deflection approximation
+                        const def = (state.Rs_px * state.Rs_px * 1.5) / r;
+                        sx += (sx/r) * def;
+                        sy += (sy/r) * def;
+                    }
+                }
+                
+                ctx.fillStyle = s.color;
+                ctx.beginPath();
+                ctx.arc(cX + state.x + sx, cY + state.y + sy, s.size, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+
+        function drawGargantuaSystem() {
+            const Rs = state.Rs_px;
+            const tiltRads = state.tilt * Math.PI/180;
+            const cosT = Math.cos(tiltRads);
+            
+            ctx.save();
+            ctx.translate(cX + state.x, cY + state.y);
+
+            // Create Master Gradients for Doppler shift
+            // Left side approaches (Blueish), Right side recedes (Reddish)
+            const dopplerIntensity = state.spin; 
+            
+            const diskGrad = ctx.createLinearGradient(-Rs*8, 0, Rs*8, 0);
+            diskGrad.addColorStop(0, `rgba(220, 240, 255, ${0.8 + dopplerIntensity*0.2})`); 
+            diskGrad.addColorStop(0.3, `rgba(255, 210, 160, ${0.6 + dopplerIntensity*0.1})`); 
+            diskGrad.addColorStop(0.7, `rgba(200, 80, 20, ${Math.max(0, 0.4 - dopplerIntensity*0.2)})`); 
+            diskGrad.addColorStop(1, `rgba(60, 15, 5, ${Math.max(0, 0.2 - dopplerIntensity*0.15)})`);
+
+            const haloGrad = ctx.createLinearGradient(-Rs*4, 0, Rs*4, 0);
+            haloGrad.addColorStop(0, `rgba(180, 220, 255, ${0.5 + dopplerIntensity*0.2})`); 
+            haloGrad.addColorStop(0.3, `rgba(255, 200, 150, ${0.4 + dopplerIntensity*0.1})`); 
+            haloGrad.addColorStop(0.7, `rgba(150, 60, 15, ${Math.max(0, 0.2 - dopplerIntensity*0.1)})`); 
+            haloGrad.addColorStop(1, `rgba(50, 10, 2, 0.1)`);
+
+            // Apply global cinematic bloom
+            if(state.bloom > 0) {
+                ctx.filter = `drop-shadow(0 0 ${state.bloom/4}px rgba(255,150,50,0.4)) blur(0.5px)`;
+            }
+
+            // --- 1. THE HALO (Lensed Back-Disk) ---
+            if(document.getElementById('t-lensing').checked) {
+                ctx.globalCompositeOperation = 'screen';
+                for (let r = Rs * 4.5; r > Rs; r -= 1) {
+                    const falloff = Math.pow((Rs*4.5 - r) / (Rs*3.5), 2.5); 
+                    ctx.globalAlpha = falloff * 0.9;
+                    ctx.beginPath();
+                    // Halo is slightly pinched vertically in Interstellar
+                    ctx.ellipse(0, 0, r, r * 0.9, 0, 0, Math.PI*2);
+                    ctx.fillStyle = haloGrad;
+                    ctx.fill();
+                }
+            }
+            ctx.globalAlpha = 1.0;
+
+            // --- 2. BACK HALF OF ACCRETION DISK ---
+            ctx.globalCompositeOperation = 'screen';
+            for (let r = Rs * 8; r > Rs * 1.1; r -= 1) {
+                const distRatio = (r - Rs*1.1) / (Rs*6.9);
+                const intensity = Math.pow(1 - distRatio, 1.5);
+                ctx.globalAlpha = intensity * 0.2;
+                ctx.beginPath();
+                // Draw back half (PI to 2*PI)
+                ctx.ellipse(0, 0, r, r * cosT, 0, Math.PI, Math.PI*2);
+                ctx.strokeStyle = diskGrad;
+                ctx.lineWidth = 2 + intensity * 3;
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1.0;
+
+            // --- 3. EVENT HORIZON (VOID) ---
+            ctx.filter = 'none'; // No bloom on the void to keep edges sharp
+            ctx.globalCompositeOperation = 'source-over'; // Overwrite everything behind
+            ctx.beginPath();
+            ctx.arc(0, 0, Rs * 0.98, 0, Math.PI*2);
+            ctx.fillStyle = '#000000';
+            ctx.fill();
+
+            // ISCO & Photon Sphere
+            if(document.getElementById('t-photon').checked) {
+                ctx.beginPath(); ctx.arc(0, 0, Rs * 1.5, 0, Math.PI*2);
+                ctx.strokeStyle = 'rgba(255, 100, 0, 0.3)'; ctx.stroke();
+            }
+            if(document.getElementById('t-isco').checked) {
+                ctx.beginPath(); ctx.ellipse(0, 0, state.ISCO * zoom, state.ISCO * zoom * cosT, 0, 0, Math.PI*2);
+                ctx.strokeStyle = 'rgba(0, 200, 255, 0.4)'; ctx.setLineDash([4,4]); ctx.stroke(); ctx.setLineDash([]);
+            }
+
+            // --- 4. FRONT HALF OF ACCRETION DISK ---
+            if(state.bloom > 0) ctx.filter = `drop-shadow(0 0 ${state.bloom/5}px rgba(255,180,100,0.5))`;
+            ctx.globalCompositeOperation = 'screen';
+            for (let r = Rs * 8; r > Rs * 1.1; r -= 1) {
+                const distRatio = (r - Rs*1.1) / (Rs*6.9);
+                const intensity = Math.pow(1 - distRatio, 1.5);
+                ctx.globalAlpha = intensity * 0.25;
+                ctx.beginPath();
+                // Draw front half (0 to PI)
+                ctx.ellipse(0, 0, r, r * cosT, 0, 0, Math.PI);
+                ctx.strokeStyle = diskGrad;
+                ctx.lineWidth = 2 + intensity * 4;
+                ctx.stroke();
+            }
+
+            // Bright hot inner core
+            for (let r = Rs * 1.8; r > Rs * 1.1; r -= 0.5) {
+                ctx.globalAlpha = 0.4;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, r, r * cosT, 0, 0, Math.PI);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+
+            // --- 5. EQUATORIAL DUST LANE ---
+            // Adds the dark, textured shadow band running through the front disk
+            ctx.filter = 'none';
+            ctx.globalCompositeOperation = 'source-over';
+            for (let r = Rs * 7.5; r > Rs * 1.2; r -= 1.5) {
+                ctx.globalAlpha = 1.0;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, r, r * cosT, 0, 0, Math.PI);
+                // Brownish/black noise
+                const noiseAlpha = 0.1 + Math.random() * 0.15;
+                ctx.strokeStyle = `rgba(15, 8, 3, ${noiseAlpha})`;
+                ctx.lineWidth = 3 + Math.random() * 4;
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function drawEffects() {
+            ctx.globalCompositeOperation = 'screen';
+
+            // Hawking Radiation
+            if(document.getElementById('t-hawking').checked && Math.random() < 0.2 * state.timeWarp) {
+                hawking.push({
+                    angle: Math.random() * Math.PI * 2,
+                    r: state.Rs_px * 1.01,
+                    life: 1
+                });
+            }
+
+            for(let i=hawking.length-1; i>=0; i--) {
+                let h = hawking[i];
+                h.r += 0.5 * state.timeWarp;
+                h.life -= 0.01 * state.timeWarp;
+                if(h.life <= 0) { hawking.splice(i,1); continue; }
+                
+                ctx.fillStyle = `rgba(200, 255, 255, ${h.life * 0.5})`;
+                ctx.beginPath();
+                ctx.arc(cX + state.x + Math.cos(h.angle)*h.r, cY + state.y + Math.sin(h.angle)*h.r, 1, 0, Math.PI*2);
+                ctx.fill();
+            }
+
+            // Aiming Line
+            if(isAiming) {
+                ctx.strokeStyle = 'rgba(255, 50, 50, 0.8)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(aimStart.x, aimStart.y);
+                ctx.lineTo(aimCurrent.x, aimCurrent.y);
+                ctx.stroke();
+            }
+        }
+
+        function drawProbes() {
+            ctx.globalCompositeOperation = 'lighter';
+            for(let i=probes.length-1; i>=0; i--) {
+                let p = probes[i];
+                if(!p.active) { probes.splice(i,1); continue; }
+
+                // Physics step
+                const r2 = p.x*p.x + p.y*p.y;
+                const dist = Math.sqrt(r2);
+                
+                // Gravity F = GM/r^2. Accel = F/m = GM/r^2. Vector towards center.
+                // In canvas units:
+                const gravAccel = (state.Rs_px * 2) / r2; 
+                
+                p.vx -= (p.x / dist) * gravAccel * state.timeWarp;
+                p.vy -= (p.y / dist) * gravAccel * state.timeWarp;
+
+                // Frame dragging
+                if(dist < state.Rs_px * 5) {
+                    const drag = (state.spin * state.Rs_px * 0.01) / dist;
+                    p.vx += p.y * drag * state.timeWarp;
+                    p.vy -= p.x * drag * state.timeWarp;
+                }
+
+                p.x += p.vx * state.timeWarp;
+                p.y += p.vy * state.timeWarp;
+
+                p.history.push({x: p.x, y: p.y});
+                if(p.history.length > 50) p.history.shift();
+
+                // Draw trail
+                ctx.strokeStyle = p.type === 'photon' ? '#ffeb3b' : '#00e5ff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for(let j=0; j<p.history.length; j++) {
+                    const px = cX + state.x + p.history[j].x;
+                    const py = cY + state.y + p.history[j].y;
+                    if(j===0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+
+                // Horizon cross
+                if(dist < state.Rs_px) {
+                    p.active = false;
+                    playBlip();
+                }
+            }
+        }
+
+        // --- Main Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+            drawBackground();
+            drawGargantuaSystem();
+            drawEffects();
+            drawProbes();
+        }
+
+    </script>
+</body>
+</html>
